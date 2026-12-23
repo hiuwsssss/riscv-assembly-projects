@@ -2,24 +2,27 @@
 
 # ======================== MENU & STATUS MESSAGES ========================
 msg_menu_header:    .asciz "\n========================================\n   SORTING ALGORITHM BENCHMARK (RARS)\n========================================\n"
-msg_current_file:   .asciz "Current file: "
+msg_input_file:     .asciz "Input file:  "
+msg_output_file:    .asciz "\nOutput file: "
 msg_menu_body:
                     .ascii "\n----------------------------------------\n"
                     .ascii "1. Load input file\n"
-                    .ascii "2. Bubble Sort\n"
-                    .ascii "3. Selection Sort\n"
-                    .ascii "4. Insertion Sort\n"
-                    .ascii "5. Quick Sort\n"
-                    .ascii "6. Merge Sort\n"
-                    .ascii "7. Heap Sort\n"
+                    .ascii "2. Load output file\n"
+                    .ascii "3. Bubble Sort\n"
+                    .ascii "4. Selection Sort\n"
+                    .ascii "5. Insertion Sort\n"
+                    .ascii "6. Quick Sort\n"
+                    .ascii "7. Merge Sort\n"
+                    .ascii "8. Heap Sort\n"
                     .ascii "0. Exit\n"
                     .ascii "----------------------------------------\n"
-                    .asciz "Enter your choice (0-7): "
+                    .asciz "Enter your choice (0-8): "
 
 # ======================== INPUT / OUTPUT PROMPTS ========================
 msg_enter_in_file:  .asciz "Enter input filename (e.g., input.txt): "
 msg_enter_out_file: .asciz "Enter output filename (e.g., output.txt): "
 msg_load_ok:        .asciz "[OK] Loaded elements: "
+msg_load_save_ok:    .asciz "[OK] Loaded output file"
 msg_save_ok:        .asciz "[OK] Sorted result saved to file.\n"
 msg_running_algo:   .asciz "\nRunning algorithm: "
 msg_elapsed_time:   .asciz "\nExecution time: "
@@ -81,6 +84,7 @@ merge_buf:          .space 40000
     
 main:
     li s0, 0
+    li s5, 0
 
 menu_loop:
     jal print_menu
@@ -94,6 +98,9 @@ menu_loop:
     li t0, 1
     beq s1, t0, do_load_file
 
+    li t0, 2
+    beq s1, t0, do_load_save_file
+
     j menu_loop
 
 exit_program:
@@ -105,22 +112,28 @@ exit_program:
     ecall
 
 print_menu:
-
     li a7, 4
     la a0, msg_menu_header
     ecall 
 
-    la a0, msg_current_file
+    la   a0, msg_input_file
+    ecall
+    bnez s0, print_in_name
+    la   a0, msg_file_none
+    j    print_in_done
+print_in_name:
+    la   a0, in_filename_buf
+print_in_done:
     ecall
 
-    bnez s0, print_loaded_name
-
-    la a0, msg_file_none
-    j print_file_name_done
-
-print_loaded_name:
-    la a0, in_filename_buf
-print_file_name_done:
+    la   a0, msg_output_file
+    ecall
+    bnez s5, print_out_name
+    la   a0, msg_file_none
+    j    print_out_done
+print_out_name:
+    la   a0, out_filename_buf
+print_out_done:
     ecall
 
     la a0, msg_menu_body
@@ -152,7 +165,7 @@ check_digit:
     li t3, 48       # '0'
     blt t1, t3, invalid_choice
     
-    li t3, 55       # '7'
+    li t3, 56       # '8'
     bgt t1, t3, invalid_choice
 
     addi a0, t1, -48
@@ -173,7 +186,6 @@ do_load_file:
     mv s0, a0
     j menu_loop
 
-# s1 = fd, s2 = count, s3 = val, s4 = in_num, s5 = is_neg, s6 = truncated
 load_file:
     addi sp, sp, -28
     sw   ra, 24(sp)
@@ -183,6 +195,8 @@ load_file:
     sw   s4, 8(sp)
     sw   s5, 4(sp)
     sw   s6, 0(sp)    
+
+    # s1 = fd, s2 = count, s3 = val, s4 = in_num, s5 = is_neg, s6 = truncated
 
     la   a0, msg_enter_in_file
     li   a7, 4
@@ -263,7 +277,7 @@ load_non_digit:
     bge s2, t3, load_set_truncated
 
     beqz s5, load_store_num
-    add s3, zero, s3
+    sub s3, zero, s3
 
 load_store_num:
     la t4, orig_arr
@@ -357,6 +371,75 @@ load_file_done:
 
     ret
 
+do_load_save_file:
+    jal load_save_file
+    beqz a0, menu_loop
+
+    mv s5, a0
+    j menu_loop
+
+# save_file(a0 = n) -> trả về a0 = 1 (thành công) hoặc 0 (lỗi mở file)
+
+load_save_file:
+    addi sp, sp, 8
+    sw ra, 4(sp)
+    sw s1, 0(sp)
+
+    la a0, msg_enter_out_file
+    li a7, 4
+    ecall
+
+    la a0, filename_buf
+    li a1, 256
+    li a7, 8
+    ecall 
+
+    la a0, filename_buf
+    jal strip_newline
+
+    # Open file before fetch
+    la a0, filename_buf
+    li a1, 1
+    li a7, 1024
+    ecall 
+
+    bltz a0, load_save_open_err
+    mv s1, a0
+
+    la a0, filename_buf
+    la a1, out_filename_buf
+    jal copy_str
+
+    mv   a0, s1
+    li   a7, 57
+    ecall
+
+    li a0, 1
+    j load_save_file_ok
+
+load_save_open_err:
+    la a0, msg_err_open_write
+    li a7, 4
+    ecall 
+
+    li a0, 0        # Failed (= 0)
+
+    j load_save_file_done
+
+load_save_file_ok:
+    la a0, msg_load_save_ok
+    li a7, 4
+    ecall
+
+    li a0, 1
+
+load_save_file_done:
+    lw s1, 0(sp)
+    lw ra, 4(sp)
+    addi sp, sp, -8
+
+    ret
+
 copy_str:
     mv t0, a0   # Source
     mv t1, a1   # Destination
@@ -371,7 +454,7 @@ copy_str_loop:
     j copy_str_loop
 
 copy_str_done:
-ret 
+    ret 
 
 strip_newline:
     mv t0, a0
@@ -393,6 +476,26 @@ strip_replace:
 
 strip_done:
     ret
+
+copy_array:
+    la t0, orig_arr
+    la t1, work_arr
+
+    li t2, 0
+copy_array_loop:
+    bge t2, s0, copy_arr_done
+    
+    lw t3, 0(t0)
+    sw t3, 0(t1)
+
+    addi t0, t0, 4
+    addi t1, t1, 4
+    addi t2, t2, 1
+
+    j copy_array_loop
+
+copy_arr_done:
+    ret 
 
 bubble_sort:
 selection_sort:

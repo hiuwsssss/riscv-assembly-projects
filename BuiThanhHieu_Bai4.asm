@@ -35,12 +35,12 @@ msg_newline:        .asciz "\n"
 msg_file_none:      .asciz "[None]"
 
 # ======================== ERROR & WARNING MESSAGES ========================
-msg_err_choice:     .asciz "[Error] Invalid choice! Please enter a number from 0 to 7.\n"
-msg_err_no_data:    .asciz "[Error] No data loaded! Please choose option 1 first.\n"
-msg_err_open_read:  .asciz "[Error] Cannot open input file! Check filename/path.\n"
-msg_err_open_write: .asciz "[Error] Cannot open/create output file!\n"
-msg_err_empty_file: .asciz "[Warning] Input file contains no valid integers.\n"
-msg_warn_truncated: .asciz "[Warning] File exceeds 10000 elements. Truncated to 10000.\n"
+msg_err_choice:         .asciz "[Error] Invalid choice! Please enter a number from 0 to 7.\n"
+msg_err_no_data:        .asciz "[Error] No data loaded! Please choose option 1 first.\n"
+msg_err_open_read:      .asciz "[Error] Cannot open input file! Check filename/path.\n"
+msg_err_open_write:     .asciz "[Error] Cannot open/create output file!\n"
+msg_err_empty_file:     .asciz "[Warning] Input file contains no valid integers.\n"
+msg_warn_truncated:     .asciz "[Warning] File exceeds 10000 elements. Truncated to 10000.\n"
 
 # ======================== ALGORITHM NAMES ========================
 name_bubble:        .asciz "Bubble Sort"
@@ -496,6 +496,44 @@ copy_array_loop:
 
 copy_arr_done:
     ret 
+
+verify_sorted:
+    li t5, 1
+    ble s0, t5, verify_sorted_ok
+
+    la t0, work_arr
+    li a0, 1
+
+    lw t6, 0(t0)
+    li t1, 1
+verify_sorted_loop:
+    bge t1, s0, verify_sorted_ok
+
+    slli t2, t1, 2
+    add t2, t0, t1
+    lw t3, 0(t2)
+
+    bgt t6, t3, verify_sorted_failed
+    
+    mv t6, t3
+    add t1, t1, 1
+    j verify_sorted_loop
+
+verify_sorted_ok:
+    la a0, msg_verify_ok
+    li a7, 4
+    ecall
+
+    li a0, 1
+    ret
+
+verify_sorted_failed:
+    la a0, msg_verify_failed
+    li a7, 4
+    ecall
+
+    li a0, 0
+    ret
 
 bubble_sort:
 selection_sort:

@@ -1,12 +1,3 @@
-/*
-    Nay làm xong đoạn kiểm tra có đọc được file hay không
-
-    Việc cần làm tiếp:
-        Tiếp tục cho file ouput
-        Handle xử lí được đọc các số trong file input...
-        Và tiếp tục...
-*/
-
 .data
 
 # ======================== MENU & STATUS MESSAGES ========================
@@ -182,9 +173,16 @@ do_load_file:
     mv s0, a0
     j menu_loop
 
+# s1 = fd, s2 = count, s3 = val, s4 = in_num, s5 = is_neg, s6 = truncated
 load_file:
-    addi sp, sp, -4
-    sw   ra, 0(sp)
+    addi sp, sp, -28
+    sw   ra, 24(sp)
+    sw   s1, 20(sp)
+    sw   s2, 16(sp)
+    sw   s3, 12(sp)
+    sw   s4, 8(sp)
+    sw   s5, 4(sp)
+    sw   s6, 0(sp)    
 
     la   a0, msg_enter_in_file
     li   a7, 4
@@ -199,27 +197,147 @@ load_file:
     la   a0, filename_buf
     jal  strip_newline
 
-    # 3. Nên mở thử file (ecall 1024) TRƯỚC, mở thành công rồi mới copy_str!
+    # Open file before copy
     la   a0, filename_buf
     li   a1, 0                   # Read-only
     li   a7, 1024
     ecall
-    bltz a0, load_open_err       # Mở thất bại -> không ghi đè in_filename_buf!
 
-    # (Tạm test mở file thành công: cất fd, chép tên file, đóng file)
-    mv   t6, a0                  # Tạm giữ fd (lát đọc chunk sẽ dùng s1)
+    bltz a0, load_open_err
+    mv s1, a0
 
     la   a0, filename_buf        # Source
     la   a1, in_filename_buf     # Destination
     jal  copy_str
 
-    # Đóng file tạm (lát sẽ thêm vòng lặp ecall 63 ở ngay trước dòng này)
-    mv   a0, t6
+    # parser
+    li   s2, 0                      # count = 0
+    li   s3, 0                      # val = 0
+    li   s4, 0                      # in_num = 0
+    li   s5, 0                      # is_neg = 0
+    li   s6, 0                      # truncated = 0
+
+load_read_chunk:
+    mv a0, s1                       # fd
+    la a1, io_buf
+    li a2, 4096
+    li a7, 63                       # Read
+    ecall 
+
+    blez a0, load_eof
+
+    la t0, io_buf
+    add t1, t0, a0
+
+load_parse_loop:
+    bge t0, t1, load_read_chunk
+    lbu t2, 0(t0)
+
+    li t3, 45                       # '-'
+    bne t2, t3, load_check_digit
+    bnez s4, load_non_digit
+
+    li s5, 1
+
+    j load_next_char
+
+load_check_digit:
+    li t3, 48
+    blt t2, t3, load_non_digit
+
+    li t3, 57
+    bgt t2, t3, load_non_digit
+
+    li t3, 10
+    mul s3, s3, t3
+    addi t2, t2, -48
+    add  s3, s3, t2
+
+    li s4, 1                         # in_num = 1
+    j load_next_char
+
+load_non_digit:
+    beqz s4, load_reset_sign
+
+    li t3, 10000
+    bge s2, t3, load_set_truncated
+
+    beqz s5, load_store_num
+    add s3, zero, s3
+
+load_store_num:
+    la t4, orig_arr
+    slli t5, s2, 2
+    
+    add t4, t4, t5
+    sw s3, 0(t4)
+    addi s2, s2, 1
+
+    li s3, 0
+    li s4, 0
+
+load_reset_sign:
+    li s5, 0
+
+load_next_char:
+    addi t0, t0, 1
+    j load_parse_loop
+
+load_eof:
+    beqz s4, load_close_file
+
+    li   t3, 10000
+    bge  s2, t3, load_set_truncated
+
+    beqz s5, load_store_last
+    neg  s3, s3
+
+load_store_last:
+    la   t4, orig_arr
+    slli t5, s2, 2
+    add  t4, t4, t5
+    sw   s3, 0(t4)
+    addi s2, s2, 1
+    j    load_close_file
+
+load_set_truncated:
+    li s6, 1
+
+load_close_file:
+    mv   a0, s1
     li   a7, 57
     ecall
 
-    li   a0, 1                   # Tạm trả về 1 để Current file hiện tên file đã mở!
-    j    load_file_done
+    beqz s6, load_check_empty
+    la   a0, msg_warn_truncated
+    li   a7, 4
+    ecall
+
+load_check_empty:
+    bnez s2, load_print_ok
+    
+    la a0, msg_err_empty_file
+    li a7, 4
+    ecall 
+
+    li a0, 0                    # Return file empty
+    j load_file_done
+
+load_print_ok:
+    la a0, msg_load_ok
+    li a7, 4
+    ecall
+
+    mv a0, s2
+    li a7, 1
+    ecall 
+
+    la a0, msg_newline
+    li a7, 4
+    ecall
+
+    mv a0, s2
+    j load_file_done
 
 load_open_err:
     la   a0, msg_err_open_read
@@ -228,8 +346,15 @@ load_open_err:
     li   a0, -1
 
 load_file_done:
-    lw   ra, 0(sp)
-    addi sp, sp, 4
+    lw   s6, 0(sp)
+    lw   s5, 4(sp)
+    lw   s4, 8(sp)
+    lw   s3, 12(sp)
+    lw   s2, 16(sp)
+    lw   s1, 20(sp)
+    lw   ra, 24(sp)
+    addi sp, sp, 28
+
     ret
 
 copy_str:
@@ -275,3 +400,4 @@ insertion_sort:
 quick_sort:
 merge_sort:
 heap_sort:
+    ret

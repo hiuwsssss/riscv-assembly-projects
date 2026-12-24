@@ -35,8 +35,9 @@ msg_newline:        .asciz "\n"
 msg_file_none:      .asciz "[None]"
 
 # ======================== ERROR & WARNING MESSAGES ========================
-msg_err_choice:         .asciz "[Error] Invalid choice! Please enter a number from 0 to 7.\n"
+msg_err_choice:         .asciz "[Error] Invalid choice! Please enter a number from 0 to 8.\n"
 msg_err_no_data:        .asciz "[Error] No data loaded! Please choose option 1 first.\n"
+msg_err_no_output:      .asciz "[Error] No output file set! Please choose option 2 first.\n"
 msg_err_open_read:      .asciz "[Error] Cannot open input file! Check filename/path.\n"
 msg_err_open_write:     .asciz "[Error] Cannot open/create output file!\n"
 msg_err_empty_file:     .asciz "[Warning] Input file contains no valid integers.\n"
@@ -101,7 +102,26 @@ menu_loop:
     li t0, 2
     beq s1, t0, do_load_save_file
 
+    beqz s0, err_no_data
+    beqz s5, err_no_output
+
+    jal copy_array
+    jal verify_sorted
+    jal write_output_file
+
     j menu_loop
+
+err_no_data:
+    la   a0, msg_err_no_data
+    li   a7, 4
+    ecall
+    j    menu_loop
+
+err_no_output:
+    la   a0, msg_err_no_output
+    li   a7, 4
+    ecall
+    j    menu_loop
 
 exit_program:
     li a7, 4
@@ -381,7 +401,7 @@ do_load_save_file:
 # save_file(a0 = n) -> trả về a0 = 1 (thành công) hoặc 0 (lỗi mở file)
 
 load_save_file:
-    addi sp, sp, 8
+    addi sp, sp, -8
     sw ra, 4(sp)
     sw s1, 0(sp)
 
@@ -436,7 +456,7 @@ load_save_file_ok:
 load_save_file_done:
     lw s1, 0(sp)
     lw ra, 4(sp)
-    addi sp, sp, -8
+    addi sp, sp, 8
 
     ret
 
@@ -497,6 +517,7 @@ copy_array_loop:
 copy_arr_done:
     ret 
 
+# return a0 = 1 (valid)
 verify_sorted:
     li t5, 1
     ble s0, t5, verify_sorted_ok
@@ -510,13 +531,13 @@ verify_sorted_loop:
     bge t1, s0, verify_sorted_ok
 
     slli t2, t1, 2
-    add t2, t0, t1
+    add t2, t0, t2
     lw t3, 0(t2)
 
     bgt t6, t3, verify_sorted_failed
     
     mv t6, t3
-    add t1, t1, 1
+    addi t1, t1, 1
     j verify_sorted_loop
 
 verify_sorted_ok:
@@ -528,7 +549,7 @@ verify_sorted_ok:
     ret
 
 verify_sorted_failed:
-    la a0, msg_verify_failed
+    la a0, msg_verify_fail
     li a7, 4
     ecall
 
@@ -581,6 +602,96 @@ its_rev_loop:
 
     mv a0, t5
     ret 
+
+write_output_file:
+    addi sp, sp, -20
+    sw ra, 16(sp)
+    sw s1, 12(sp)
+    sw s2, 8(sp)
+    sw s3, 4(sp)
+    sw s4, 0(sp)
+
+    mv s4, s0
+
+    la a0, out_filename_buf
+    li a1, 1                    # Write only
+    li a7, 1024
+    ecall 
+
+    bltz a0, write_open_error
+    mv s1, a0                   # fd
+
+    li s2, 0                    # i = 0
+    li s3, 0                    # buf_len = 0
+
+write_loop:
+    bge s2, s4, write_flush_last
+
+    li t0, 4080
+    blt s3, t0, write_convert
+
+    # Flush
+    mv a0, s1
+    la a1, io_buf
+    mv a2, s3
+    li a7, 64
+    ecall 
+
+    li s3, 0
+
+write_convert:
+    la t0, work_arr
+    slli t1, s2, 2
+    add t0, t0, t1
+    lw a0, 0(t0)
+
+    la a1, io_buf
+    add a1, a1, s3
+    jal int_to_str
+    add s3, s3, a0
+
+    la t1, io_buf
+    add t1, t1, s3
+    li t2, 32                   # ' '
+    sb t2, 0(t1)
+    addi s3, s3, 1
+
+    addi s2, s2, 1 
+    j write_loop
+
+write_flush_last:
+    beqz s3, write_close
+
+    mv a0, s1
+    la a1, io_buf
+    mv a2, s3
+    li a7, 64
+    ecall 
+
+write_close:
+    mv a0, s1
+    li a7, 57           # Close file
+    ecall
+
+    la a0, msg_save_ok
+    li a7, 4
+    ecall
+
+    j write_done
+
+write_open_error:
+    la a0, msg_err_open_write
+    li a7, 4
+    ecall
+
+write_done:
+    lw   s4, 0(sp)
+    lw   s3, 4(sp)
+    lw   s2, 8(sp)
+    lw   s1, 12(sp)
+    lw   ra, 16(sp)
+    addi sp, sp, 20
+    ret
 
 bubble_sort:
 selection_sort:

@@ -535,6 +535,53 @@ verify_sorted_failed:
     li a0, 0
     ret
 
+# Input: a0 = int number, a1 = pointer to io_buff
+# Output: return a0 = số byte đã ghi
+int_to_str:
+    mv t0, a0
+    mv t1, a1
+    li t5, 0        # total
+
+    bgez t0, its_positive
+    
+    li t2, 45       # '-'
+    sb t2, 0(t1)
+    addi t1, t1, 1
+    addi t5, t5, 1
+    sub t0, zero, t0
+
+its_positive:
+    la t2, num_str_buf      # Store reverse
+    li t3, 0                # digit_count
+    li t4, 10
+
+its_div_loop:
+    remu t6, t0, t4
+    divu t0, t0, t4
+
+    addi t6, t6, 48
+    sb t6, 0(t2)
+
+    addi t2, t2, 1
+    addi t3, t3, 1
+    bnez t0, its_div_loop
+
+    add t5, t5, t3
+
+its_rev_loop:
+    addi t2, t2, -1
+    
+    lbu t6, 0(t2)
+    sb t6, 0(t1)
+
+    addi t1, t1, 1
+    addi t3, t3, -1
+    
+    bnez t3, its_rev_loop
+
+    mv a0, t5
+    ret 
+
 bubble_sort:
 selection_sort:
 insertion_sort:

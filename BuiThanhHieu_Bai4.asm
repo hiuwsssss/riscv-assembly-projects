@@ -13,10 +13,9 @@ msg_menu_body:
                     .ascii "5. Insertion Sort\n"
                     .ascii "6. Quick Sort\n"
                     .ascii "7. Merge Sort\n"
-                    .ascii "8. Heap Sort\n"
                     .ascii "0. Exit\n"
                     .ascii "----------------------------------------\n"
-                    .asciz "Enter your choice (0-8): "
+                    .asciz "Enter your choice (0-7): "
 
 # ======================== INPUT / OUTPUT PROMPTS ========================
 msg_enter_in_file:  .asciz "Enter input filename (e.g., input.txt): "
@@ -35,7 +34,7 @@ msg_newline:        .asciz "\n"
 msg_file_none:      .asciz "[None]"
 
 # ======================== ERROR & WARNING MESSAGES ========================
-msg_err_choice:         .asciz "[Error] Invalid choice! Please enter a number from 0 to 8.\n"
+msg_err_choice:         .asciz "[Error] Invalid choice! Please enter a number from 0 to 7.\n"
 msg_err_no_data:        .asciz "[Error] No data loaded! Please choose option 1 first.\n"
 msg_err_no_output:      .asciz "[Error] No output file set! Please choose option 2 first.\n"
 msg_err_open_read:      .asciz "[Error] Cannot open input file! Check filename/path.\n"
@@ -49,7 +48,6 @@ name_selection:     .asciz "Selection Sort"
 name_insertion:     .asciz "Insertion Sort"
 name_quick:         .asciz "Quick Sort"
 name_merge:         .asciz "Merge Sort"
-name_heap:          .asciz "Heap Sort"
 
 # ======================== STRING & I/O BUFFERS ========================
 choice_buf:         .space 16       # Buffer đọc lựa chọn menu (tránh crash ecall 5)
@@ -67,7 +65,6 @@ sort_table:
     .word insertion_sort
     .word quick_sort
     .word merge_sort
-    .word heap_sort
 
 sort_name_table:
     .word name_bubble
@@ -75,7 +72,6 @@ sort_name_table:
     .word name_insertion
     .word name_quick
     .word name_merge
-    .word name_heap
 
 orig_arr:           .space 40000
 work_arr:           .space 40000
@@ -228,7 +224,7 @@ check_digit:
     li t3, 48       # '0'
     blt t1, t3, invalid_choice
     
-    li t3, 56       # '8'
+    li t3, 55       # '7'
     bgt t1, t3, invalid_choice
 
     addi a0, t1, -48
@@ -958,5 +954,129 @@ quick_sort_rec_done:
     ret
 
 merge_sort:
-heap_sort:
+    addi sp, sp, -4
+    sw   ra, 0(sp)
+
+    li   t0, 1
+    ble  a1, t0, merge_sort_done
+
+    addi a2, a1, -1                 # right = n - 1
+    li   a1, 0                      # left = 0
+    jal  merge_sort_rec
+
+merge_sort_done:
+    lw   ra, 0(sp)
+    addi sp, sp, 4
+    ret
+
+# merge_sort_rec(a0 = arr, a1 = left, a2 = right)
+merge_sort_rec:
+    bge  a1, a2, merge_rec_ret
+
+    addi sp, sp, -16
+    sw   ra, 12(sp)
+    sw   s0, 8(sp)
+    sw   s1, 4(sp)
+    sw   s2, 0(sp)
+
+    mv   s0, a1
+    mv   s2, a2
+    add  s1, s0, s2
+    srli s1, s1, 1              # mid = (left + right) >> 1
+
+    mv   a1, s0
+    mv   a2, s1
+    jal  merge_sort_rec
+
+    addi a1, s1, 1
+    mv   a2, s2
+    jal  merge_sort_rec
+
+    # Merge
+    mv   a1, s0
+    mv   a2, s1
+    mv   a3, s2
+    jal  merge
+
+    lw   s2, 0(sp)
+    lw   s1, 4(sp)
+    lw   s0, 8(sp)
+    lw   ra, 12(sp)
+    addi sp, sp, 16
+merge_rec_ret:
+    ret
+
+# merge(a0 = arr, a1 = left, a2 = mid, a3 = right)
+merge:
+    mv   t0, a1                     # i = left
+    addi t1, a2, 1                  # j = mid + 1
+    mv   t2, a1                     # k = left
+    la   t3, merge_buf              # merge_buf
+
+merge_both_loop:
+    bgt  t0, a2, merge_right_rest
+    bgt  t1, a3, merge_left_rest
+
+    slli t4, t0, 2
+    add  t4, a0, t4
+    lw   t5, 0(t4)                  # t5 = arr[i]
+
+    slli t4, t1, 2
+    add  t4, a0, t4
+    lw   t6, 0(t4)                  # t6 = arr[j]
+
+    bgt  t5, t6, merge_take_right   # arr[i] > arr[j] -> arr[j]
+
+    slli t4, t2, 2
+    add  t4, t3, t4
+    sw   t5, 0(t4)                  # merge_buf[k] = arr[i]
+    addi t0, t0, 1
+    addi t2, t2, 1
+    j    merge_both_loop
+
+merge_take_right:
+    slli t4, t2, 2
+    add  t4, t3, t4
+    sw   t6, 0(t4)                  # merge_buf[k] = arr[j]
+    addi t1, t1, 1
+    addi t2, t2, 1
+    j    merge_both_loop
+
+merge_left_rest:
+    bgt  t0, a2, merge_copy_back
+    slli t4, t0, 2
+    add  t4, a0, t4
+    lw   t5, 0(t4)
+    slli t4, t2, 2
+    add  t4, t3, t4
+    sw   t5, 0(t4)
+    addi t0, t0, 1
+    addi t2, t2, 1
+    j    merge_left_rest
+
+merge_right_rest:
+    bgt  t1, a3, merge_copy_back
+    slli t4, t1, 2
+    add  t4, a0, t4
+    lw   t6, 0(t4)
+    slli t4, t2, 2
+    add  t4, t3, t4
+    sw   t6, 0(t4)
+    addi t1, t1, 1
+    addi t2, t2, 1
+    j    merge_right_rest
+
+merge_copy_back:
+    mv   t2, a1                     # p = left
+merge_copy_loop:
+    bgt  t2, a3, merge_done
+    slli t4, t2, 2
+    add  t5, t3, t4
+    lw   t6, 0(t5)                  # t6 = merge_buf[p]
+    add  t5, a0, t4
+    sw   t6, 0(t5)                  # arr[p] = merge_buf[p]
+    addi t2, t2, 1
+    j    merge_copy_loop
+
+merge_done:
     ret

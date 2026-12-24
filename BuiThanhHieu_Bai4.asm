@@ -864,6 +864,99 @@ insertion_sort_done:
     ret
 
 quick_sort:
+    addi sp, sp, -4
+    sw ra, 0(sp)
+
+    li t0, 1
+    ble a1, t0, quick_sort_done
+
+    addi a2, a1, -1
+    li a1, 0
+
+    jal quick_sort_rec
+
+quick_sort_done:
+    lw ra, 0(sp)
+    addi sp, sp, 4
+
+    ret
+
+quick_sort_rec:
+    addi sp, sp, -12
+    sw ra, 8(sp)
+    sw s1, 4(sp)
+    sw s0, 0(sp)
+
+    bge a1, a2, quick_sort_rec_done
+
+    mv t0, a1
+    mv t1, a2 
+    
+    add t6, t0, t1
+    srli t6, t6, 1
+    slli t6, t6, 2
+    add t6, t6, a0
+    lw t2, 0(t6)
+
+quick_sort_rec_loop:
+
+quick_sort_rec_loop_i:
+    slli t3, t0, 2
+    add t3, t3, a0
+    lw t4, 0(t3)
+    
+    bge t4, t2, quick_sort_rec_loop_j
+
+    addi t0, t0, 1
+    j quick_sort_rec_loop_i
+
+quick_sort_rec_loop_j:
+    slli t5, t1, 2
+    add t5, t5, a0
+    lw t6, 0(t5)
+
+    ble t6, t2, quick_sort_rec_check_swap
+
+    addi t1, t1, -1
+    j quick_sort_rec_loop_j
+
+quick_sort_rec_check_swap:
+    bgt t0, t1, quick_sort_rec_loop_next
+
+    sw t4, 0(t5)
+    sw t6, 0(t3)
+
+    addi t0, t0, 1
+    addi t1, t1, -1
+
+quick_sort_rec_loop_next:
+    bge t1, t0, quick_sort_rec_loop
+
+    mv s0, t0
+    mv s1, a2
+
+    blt a1, t1, quick_sort_rec_left
+    blt t0, a2, quick_sort_rec_right
+
+    j quick_sort_rec_done
+
+quick_sort_rec_left:
+    mv a2, t1
+    jal quick_sort_rec
+
+quick_sort_rec_right:
+    mv a1, s0
+    mv a2, s1
+    jal quick_sort_rec
+
+quick_sort_rec_done:
+    lw s0, 0(sp)
+    lw s1, 4(sp)
+    lw ra, 8(sp)
+    addi sp, sp, 12
+
+    ret
+
 merge_sort:
 heap_sort:
     ret

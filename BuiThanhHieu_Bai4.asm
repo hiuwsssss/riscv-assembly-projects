@@ -786,6 +786,50 @@ bubble_sort_done:
     ret 
 
 selection_sort:
+    addi t0, a1, -1
+    blez t0, selection_sort_done
+
+    li t1, 0
+selection_sort_outer_loop:
+    mv t3, t1
+
+    slli t5, t1, 2
+    add t5, t5, a0
+    lw t4, 0(t5)
+
+    addi t2, t1, 1
+selection_sort_inner_loop:
+    slli t5, t2, 2
+    add t5, t5, a0
+    lw t6, 0(t5)
+
+    bge t6, t4, selection_sort_inner_loop_next
+
+    mv t3, t2
+    mv t4, t6
+
+selection_sort_inner_loop_next:
+    addi t2, t2, 1
+    blt t2, a1, selection_sort_inner_loop
+
+    beq t3, t1, selection_sort_outer_loop_next
+
+    slli t5, t1, 2
+    add t5, t5, a0
+    lw t6, 0(t5)
+    sw t4, 0(t5)
+
+    slli t5, t3, 2
+    add t5, t5, a0
+    sw t6, 0(t5)
+
+selection_sort_outer_loop_next: 
+    addi t1, t1, 1
+    blt t1, t0, selection_sort_outer_loop
+
+selection_sort_done:
+    ret
+
 insertion_sort:
 quick_sort:
 merge_sort:

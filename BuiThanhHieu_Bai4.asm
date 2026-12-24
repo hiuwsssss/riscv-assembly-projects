@@ -105,7 +105,50 @@ menu_loop:
     beqz s0, err_no_data
     beqz s5, err_no_output
 
+    addi t0, s1, -3
+    slli t0, t0, 2
+
+    la t1, sort_table
+    add t1, t1, t0
+    lw s4, 0(t1)
+
+    la   a0, msg_running_algo
+    li   a7, 4
+    ecall
+
+    la   t1, sort_name_table
+    add  t1, t1, t0
+    lw   a0, 0(t1)
+    li   a7, 4
+    ecall 
+
     jal copy_array
+
+    li a7, 30
+    ecall
+
+    mv s2, a0   # start_ms
+
+    la   a0, work_arr
+    mv   a1, s0
+    jalr ra, s4, 0                  
+
+    li a7, 30
+    ecall
+    sub s3, a0, s2
+
+    la a0, msg_elapsed_time
+    li a7, 4
+    ecall
+
+    mv a0, s3
+    li a7, 1
+    ecall
+
+    la a0, msg_ms_unit
+    li a7, 4
+    ecall
+
     jal verify_sorted
     jal write_output_file
 
@@ -693,7 +736,55 @@ write_done:
     addi sp, sp, 20
     ret
 
+# a0 = work_arr, a1 = n
+
 bubble_sort:
+    addi sp, sp, -12
+    sw ra, 8(sp)
+    sw s1, 4(sp)
+    sw s0, 0(sp)
+
+    mv s0, a0
+    mv s1, a1 
+    addi t0, s1, -1
+    
+    li t1, 0
+bubble_sort_outer_loop:
+    bge t1, t0, bubble_sort_done
+    li a1, 0                        # swapped = 0
+
+    sub a0, t0, t1
+    li t2, 0
+bubble_sort_inner_loop:
+    slli t3, t2, 2
+    add t3, t3, s0
+    
+    lw t4, 0(t3)
+    lw t5, 4(t3)
+
+    bge t5, t4, bubble_no_swap
+    
+    li a1, 1                        # swapped = 1
+    sw t5, 0(t3)
+    sw t4, 4(t3)
+
+bubble_no_swap:
+    addi t2, t2, 1
+    blt t2, a0, bubble_sort_inner_loop
+    
+    beqz a1, bubble_sort_done
+
+    addi t1, t1, 1
+    j bubble_sort_outer_loop
+
+bubble_sort_done:
+    lw s0, 0(sp)
+    lw s1, 4(sp)
+    lw ra, 8(sp)
+    addi sp, sp, 12
+
+    ret 
+
 selection_sort:
 insertion_sort:
 quick_sort:

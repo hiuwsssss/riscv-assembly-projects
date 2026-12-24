@@ -831,6 +831,38 @@ selection_sort_done:
     ret
 
 insertion_sort:
+    li t0, 1
+    ble a1, t0, insertion_sort_done
+
+insertion_sort_outer_loop:
+    slli t3, t0, 2
+    add t3, t3, a0
+    lw t2, 0(t3)
+
+    addi t1, t0, -1
+insertion_sort_inner_loop:
+    slli t3, t1, 2
+    add t3, t3, a0
+    
+    bltz t1, insertion_sort_outer_loop_next
+    
+    lw t4, 0(t3)
+    bge t2, t4, insertion_sort_outer_loop_next
+
+    sw t4, 4(t3)
+    addi t1, t1, -1
+
+    j insertion_sort_inner_loop
+
+insertion_sort_outer_loop_next:
+    sw t2, 4(t3)
+
+    addi t0, t0, 1
+    blt t0, a1, insertion_sort_outer_loop
+
+insertion_sort_done:
+    ret
+
 quick_sort:
 merge_sort:
 heap_sort:

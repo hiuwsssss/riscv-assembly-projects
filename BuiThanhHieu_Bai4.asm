@@ -147,6 +147,8 @@ menu_loop:
     ecall
 
     jal  verify_sorted
+    beqz a0, menu_loop
+
     jal  write_output_file
     j    menu_loop
 

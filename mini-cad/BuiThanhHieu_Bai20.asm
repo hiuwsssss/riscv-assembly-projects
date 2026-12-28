@@ -11,7 +11,9 @@
 .data
 
 # ======================== DISPLAY MMIO MESSAGES ========================
-msg_welcome:        .asciz "=== MINI CAD (128x128) ===\nCommands: line, rectangle, circle, color, fill, clear\n"
+msg_welcome:        .ascii "=== MINI CAD (128x128) ===\nCommands: line, rectangle, circle, color, fill, clear\n"
+                    .asciz "Colors: 0 = Black; 1 = White; 2 = Red 3 = Green; 4 = Blue; 5 = Yellow; 6 = Cyan; 7 = Magenta\n"
+
 msg_prompt:         .asciz "> "
 msg_ok:             .asciz "[OK] Command executed.\n"
 msg_err_cmd:        .asciz "[Error] Unknown command.\n"
@@ -32,6 +34,7 @@ token_buf:          .space 32       # Extracted command keyword
 
 # ======================== COMMAND DISPATCH & DATA TABLES ========================
 .align 2
+
 cmd_name_table:
     .word str_line
     .word str_rect
@@ -55,7 +58,6 @@ cmd_func_table:
     .word cmd_color
     .word cmd_fill
     .word cmd_clear
-
 color_table:
     .word 0x00000000                # 0: Black
     .word 0x00FFFFFF                # 1: White (default)
@@ -65,7 +67,7 @@ color_table:
     .word 0x00FFFF00                # 5: Yellow
     .word 0x0000FFFF                # 6: Cyan
     .word 0x00FF00FF                # 7: Magenta
-
+    
 args:               .space 16       # Parsed integer arguments args[0..3]
 fill_stack:         .space 65536    # Static stack for iterative Flood Fill
 
@@ -376,15 +378,248 @@ parse_done:
     
     ret
 
-# ======================== 4. COMMAND HANDLERS (STUBS) ========================
+# ======================== 4. COMMAND HANDLERS ========================
+
+# get_pixel(a0 = x, a1 = y) -> return a0
+get_pixel:
+    slli t0, a1, 7
+    add a0, t0, a0
+    ret 
+
+# plot_pixel(a0 = x, a1 = y)
+plot_pixel:
+    li t0, SCREEN_W
+    bgeu a0, t0, plot_pixel_ret
+    bgeu a1, t0, plot_pixel_ret
+
+    slli t0, a1, 7
+    add t0, t0, a0
+    slli t0, t0, 2
+
+    li t1, MONITOR_SCREEN
+    add t0, t0, t1
+    sw s0, 0(t0)
+
+plot_pixel_ret:
+    ret 
+
+# cmd_line() -> draws line (x1, y1) to (x2, y2) using Bresenham's algorithm
 cmd_line:
+    addi sp, sp, -40
+    sw   ra, 36(sp)
+    sw   s1, 32(sp)                 # x1
+    sw   s2, 28(sp)                 # y1
+    sw   s3, 24(sp)                 # x2
+    sw   s4, 20(sp)                 # y2
+    sw   s5, 16(sp)                 # dx (>= 0)
+    sw   s6, 12(sp)                 # sx (+1 or -1)
+    sw   s7, 8(sp)                  # dy (<= 0)
+    sw   s8, 4(sp)                  # sy (+1 or -1)
+    sw   s9, 0(sp)                  # err
+
+    la   t0, args
+    lw   s1, 0(t0)
+    lw   s2, 4(t0)
+    lw   s3, 8(t0)
+    lw   s4, 12(t0)
+
+    li   t6, SCREEN_W
+    bgeu s1, t6, cmd_line_err_range
+    bgeu s2, t6, cmd_line_err_range
+    bgeu s3, t6, cmd_line_err_range
+    bgeu s4, t6, cmd_line_err_range
+
+cmd_line_init_dx:
+    # dx = |x2 - x1|, sx = (x1 < x2) ? 1 : -1
+    sub  s5, s3, s1
+    li   s6, 1
+    bgez s5, cmd_line_init_dy
+    neg  s5, s5
+    li   s6, -1
+
+cmd_line_init_dy:
+    # dy = -|y2 - y1|, sy = (y1 < y2) ? 1 : -1
+    sub  s7, s4, s2
+    li   s8, 1
+    bgez s7, cmd_line_neg_dy
+    neg  s7, s7
+    li   s8, -1
+cmd_line_neg_dy:
+    neg  s7, s7
+
+    add  s9, s5, s7                 # err = dx + dy
+
+cmd_line_loop:
+    mv   a0, s1
+    mv   a1, s2
+    jal  plot_pixel
+
+    bne  s1, s3, cmd_line_step
+    beq  s2, s4, cmd_line_ok        # Reached (x2, y2)
+
+cmd_line_step:
+    slli t0, s9, 1                  # e2 = 2 * err
+
+    blt  t0, s7, cmd_line_check_y   # if (e2 >= dy)
+    add  s9, s9, s7
+    add  s1, s1, s6
+
+cmd_line_check_y:
+    bgt  t0, s5, cmd_line_loop      # if (e2 <= dx)
+    add  s9, s9, s5
+    add  s2, s2, s8
+    j    cmd_line_loop
+
+cmd_line_ok:
+    la   a0, msg_ok
+    jal  mmio_puts
+    j    cmd_line_done
+
+cmd_line_err_range:
+    la   a0, msg_err_range
+    jal  mmio_puts
+
+cmd_line_done:
+    lw   s9, 0(sp)
+    lw   s8, 4(sp)
+    lw   s7, 8(sp)
+    lw   s6, 12(sp)
+    lw   s5, 16(sp)
+    lw   s4, 20(sp)
+    lw   s3, 24(sp)
+    lw   s2, 28(sp)
+    lw   s1, 32(sp)
+    lw   ra, 36(sp)
+    addi sp, sp, 40
+    ret
+
 cmd_rect:
+    addi sp, sp, -24
+    sw ra, 20(sp)
+    sw s1, 16(sp)
+    sw s2, 12(sp)
+    sw s3, 8(sp)
+    sw s4, 4(sp)
+    sw s5, 0(sp)
+
+    la t0, args
+    lw s1, 0(t0)
+    lw s2, 4(t0)
+    lw s3, 8(t0)
+    lw s4, 12(t0)
+
+    li t6, SCREEN_W
+    bgeu s1, t6, cmd_rect_err_range
+    bgeu s2, t6, cmd_rect_err_range
+    bgeu s3, t6, cmd_rect_err_range
+    bgeu s4, t6, cmd_rect_err_range
+
+swap_x:
+    ble s1, s3, swap_y
+
+    la t0, args
+    lw s1, 8(t0)
+    lw s3, 0(t0)
+
+swap_y:
+    ble s2, s4, cmd_rect_draw
+
+    la t0, args
+    lw s2, 12(t0)
+    lw s4, 4(t0)
+
+cmd_rect_draw:
+
+    mv s5, s1
+horizontal_loop:
+    mv a0, s5
+
+    mv a1, s2
+    jal plot_pixel
+
+    mv a1, s4
+    jal plot_pixel
+
+    addi s5, s5, 1
+    bge s3, s5, horizontal_loop
+
+    mv s5, s2
+vertical_loop:
+    mv a1, s5
+    
+    mv a0, s1
+    jal plot_pixel
+
+    mv a0, s3
+    jal plot_pixel
+
+    addi s5, s5, 1
+    bge s4, s5, vertical_loop
+
+    la   a0, msg_ok
+    jal  mmio_puts
+    j    cmd_rect_done
+
+cmd_rect_err_range:
+    la a0, msg_err_range
+    jal mmio_puts
+
+cmd_rect_done:
+    lw s5, 0(sp)
+    lw s4, 4(sp)
+    lw s3, 8(sp)
+    lw s2, 12(sp)
+    lw s1, 16(sp)
+    lw ra, 20(sp)
+    addi sp, sp, 24
+
+    ret
+
 cmd_circle:
+
 cmd_color:
+    addi sp, sp, -4
+    sw ra, 0(sp)
+
+    la t1, args
+    lw t0, 0(t1)
+    
+    li t1, 8
+    bgeu t0, t1, cmd_color_err_range
+
+    la t1, color_table
+    slli t0, t0, 2
+    add t0, t0, t1
+
+    lw s0, 0(t0)
+
+    la a0, msg_ok
+    jal mmio_puts
+
+    j cmd_color_done
+cmd_color_err_range:
+    la a0, msg_err_range
+    jal mmio_puts
+
+cmd_color_done:
+    lw ra, 0(sp)
+    addi sp, sp, 4
+    ret
+
 cmd_fill:
 cmd_clear:
     addi sp, sp, -4
     sw   ra, 0(sp)
+
+    li t0, MONITOR_SCREEN
+    li t2, 65536
+    add t1, t0, t2
+
+clear_loop:
+    sw zero, 0(t0)
+    
+    addi t0, t0, 4
+    blt t0, t1, clear_loop
     
     la   a0, msg_ok
     jal  mmio_puts

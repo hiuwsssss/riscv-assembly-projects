@@ -576,6 +576,100 @@ cmd_rect_done:
     ret
 
 cmd_circle:
+    addi sp, sp, -24
+    sw ra, 20(sp)
+    sw s1, 16(sp)
+    sw s2, 12(sp)
+    sw s3, 8(sp)
+    sw s4, 4(sp)
+    sw s5, 0(sp)
+
+    la t0, args
+    lw s1, 0(t0)
+    lw s2, 4(t0)
+    lw s3, 8(t0)
+
+    li t0, SCREEN_W
+    bgeu s1, t0, cmd_circle_err_range
+    bgeu s2, t0, cmd_circle_err_range
+    bgeu s3, t0, cmd_circle_err_range
+
+    li s4, 0
+    li t0, 1
+    sub s5, t0, s3
+
+cmd_circle_loop:
+    add a1, s2, s4
+
+    add a0, s1, s3
+    jal plot_pixel
+
+    sub a0, s1, s3
+    jal plot_pixel
+
+    sub a1, s2, s4
+
+    add a0, s1, s3
+    jal plot_pixel
+
+    sub a0, s1, s3
+    jal plot_pixel
+
+    add a1, s2, s3
+
+    add a0, s1, s4
+    jal plot_pixel
+
+    sub a0, s1, s4
+    jal plot_pixel
+
+    sub a1, s2, s3
+
+    add a0, s1, s4
+    jal plot_pixel
+
+    sub a0, s1, s4
+    jal plot_pixel
+
+    addi s4, s4, 1
+    
+udpate_d:
+    bgt s5, zero, update_d_positive
+    slli t0, s4, 1
+    addi t0, t0, 1
+    add s5, s5, t0 
+
+    j    cmd_circle_next
+
+update_d_positive:    
+    addi s3, s3, -1
+    sub t0, s4, s3
+    slli t0, t0, 1
+    addi t0, t0, 1
+    add s5, s5, t0
+
+cmd_circle_next:
+    bge s3, s4, cmd_circle_loop
+
+    la a0, msg_ok
+    jal mmio_puts
+
+    j cmd_circle_done
+
+cmd_circle_err_range:
+    la a0, msg_err_range
+    jal mmio_puts
+
+cmd_circle_done:
+    lw s5, 0(sp)
+    lw s4, 4(sp)
+    lw s3, 8(sp)
+    lw s2, 12(sp)
+    lw s1, 16(sp)
+    lw ra, 20(sp)
+    addi sp, sp, 24
+
+    ret
 
 cmd_color:
     addi sp, sp, -4
